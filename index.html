@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Gemini Chatbot</title>
+  <style>
+    body { font-family: Arial; max-width: 600px; margin: auto; padding: 20px; }
+    #chat { border: 1px solid #ddd; padding: 10px; height: 400px; overflow-y: auto; }
+    input { width: 75%; padding: 10px; }
+    button { padding: 10px; }
+    .user { color: blue; }
+    .bot { color: green; }
+  </style>
+</head>
+<body>
+
+<h2>🤖 Gemini Chatbot</h2>
+
+<div id="chat"></div>
+
+<input id="msg" placeholder="Type message..." />
+<button onclick="sendMsg()">Send</button>
+
+<script>
+const API_URL = "https://cloud-run-148568431200.europe-west4.run.app";
+
+async function sendMsg() {
+  const input = document.getElementById("msg");
+  const chat = document.getElementById("chat");
+
+  const text = input.value;
+  input.value = "";
+
+  chat.innerHTML += `<p class="user">You: ${text}</p>`;
+
+  const res = await fetch(`${API_URL}/gemini`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message: text })
+  });
+
+  const data = await res.json();
+
+  chat.innerHTML += `<p class="bot">Bot: ${data.reply}</p>`;
+  chat.scrollTop = chat.scrollHeight;
+}
+</script>
+
+</body>
+</html>
