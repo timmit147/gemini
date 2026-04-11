@@ -1,50 +1,399 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <title>Gemini Chatbot (Debug)</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Gemini Chat</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
   <style>
-    body { font-family: Arial; max-width: 600px; margin: auto; padding: 20px; }
-    #chat { border: 1px solid #ddd; padding: 10px; height: 400px; overflow-y: auto; }
-    input { width: 75%; padding: 10px; }
-    button { padding: 10px; }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-    .user { color: blue; }
-    .bot { color: green; }
-    .debug { color: gray; font-size: 12px; }
-    .error { color: red; }
+    :root {
+      --bg:        #0e0f11;
+      --surface:   #16181c;
+      --border:    #2a2d35;
+      --accent:    #5b8af5;
+      --accent-dim:#1e2d52;
+      --user-bg:   #1c2540;
+      --user-text: #a8c4ff;
+      --bot-bg:    #1a1c22;
+      --bot-text:  #d4d8e2;
+      --debug-bg:  #111318;
+      --debug-text:#525870;
+      --error:     #e05c6a;
+      --error-bg:  #2a141a;
+      --muted:     #4a4f66;
+      --text:      #e8eaf2;
+      --radius:    12px;
+      --font:      'DM Sans', sans-serif;
+      --mono:      'DM Mono', monospace;
+    }
+
+    html, body { height: 100%; }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100%;
+      padding: 0;
+    }
+
+    /* ── Layout shell ─────────────────────────── */
+    .shell {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      max-width: 740px;
+      height: 100dvh;
+      padding: 0;
+    }
+
+    /* ── Header ───────────────────────────────── */
+    header {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .logo {
+      width: 34px; height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #5b8af5 0%, #a37af4 100%);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .logo svg { width: 18px; height: 18px; fill: #fff; }
+
+    .header-text h1 {
+      font-size: 15px; font-weight: 500; letter-spacing: -.01em;
+      color: var(--text);
+    }
+    .header-text span {
+      font-size: 12px; color: var(--muted); font-weight: 400;
+    }
+
+    .status-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #4caf89;
+      margin-left: auto;
+      flex-shrink: 0;
+      box-shadow: 0 0 6px #4caf8966;
+      animation: pulse 2.5s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%,100% { opacity: 1; } 50% { opacity: .45; }
+    }
+
+    /* ── Debug toggle ─────────────────────────── */
+    .debug-toggle {
+      display: flex; align-items: center; gap: 8px;
+      padding: 10px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .debug-toggle label {
+      font-size: 12px; color: var(--muted); cursor: pointer;
+      user-select: none; display: flex; align-items: center; gap: 7px;
+    }
+    /* toggle switch */
+    .toggle-switch {
+      position: relative; display: inline-block;
+      width: 32px; height: 18px;
+    }
+    .toggle-switch input { opacity: 0; width: 0; height: 0; }
+    .toggle-track {
+      position: absolute; inset: 0; border-radius: 18px;
+      background: var(--border); transition: background .2s;
+      cursor: pointer;
+    }
+    .toggle-track::after {
+      content: ''; position: absolute;
+      left: 3px; top: 3px;
+      width: 12px; height: 12px; border-radius: 50%;
+      background: #fff; transition: transform .2s;
+    }
+    .toggle-switch input:checked + .toggle-track { background: var(--accent); }
+    .toggle-switch input:checked + .toggle-track::after { transform: translateX(14px); }
+
+    /* ── Messages ─────────────────────────────── */
+    #chat {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 24px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      scroll-behavior: smooth;
+    }
+    #chat::-webkit-scrollbar { width: 4px; }
+    #chat::-webkit-scrollbar-track { background: transparent; }
+    #chat::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    /* Empty state */
+    .empty-state {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 10px; color: var(--muted);
+      font-size: 14px; text-align: center;
+      padding: 40px;
+    }
+    .empty-state svg { width: 40px; height: 40px; opacity: .3; }
+
+    /* Message row */
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      max-width: 85%;
+      animation: fadeUp .25s ease both;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .msg-row.user { align-self: flex-end; align-items: flex-end; }
+    .msg-row.bot  { align-self: flex-start; align-items: flex-start; }
+    .msg-row.debug, .msg-row.error { align-self: flex-start; align-items: flex-start; max-width: 100%; }
+
+    .bubble {
+      padding: 11px 15px;
+      border-radius: var(--radius);
+      font-size: 14px; line-height: 1.6;
+      word-break: break-word;
+    }
+    .msg-row.user .bubble  { background: var(--user-bg);  color: var(--user-text); border-bottom-right-radius: 4px; }
+    .msg-row.bot  .bubble  { background: var(--bot-bg);   color: var(--bot-text);  border-bottom-left-radius: 4px; border: 1px solid var(--border); }
+    .msg-row.debug .bubble { background: var(--debug-bg); color: var(--debug-text); font-family: var(--mono); font-size: 11.5px; border-radius: 6px; width: 100%; border: 1px solid var(--border); }
+    .msg-row.error .bubble { background: var(--error-bg); color: var(--error); border-radius: 6px; font-size: 13px; }
+
+    .msg-label {
+      font-size: 11px; color: var(--muted); margin-bottom: 4px;
+      padding: 0 2px; font-weight: 500; letter-spacing: .03em;
+      text-transform: uppercase;
+    }
+
+    /* Typing indicator */
+    .typing-bubble {
+      display: flex; gap: 5px; align-items: center;
+      padding: 12px 16px;
+      background: var(--bot-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius); border-bottom-left-radius: 4px;
+      width: fit-content;
+    }
+    .typing-bubble span {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--muted); animation: blink 1.2s infinite;
+    }
+    .typing-bubble span:nth-child(2) { animation-delay: .2s; }
+    .typing-bubble span:nth-child(3) { animation-delay: .4s; }
+    @keyframes blink {
+      0%,80%,100% { opacity: .25; transform: scale(.9); }
+      40%          { opacity: 1;   transform: scale(1.1); }
+    }
+
+    /* ── Input bar ────────────────────────────── */
+    .input-bar {
+      flex-shrink: 0;
+      display: flex;
+      gap: 10px;
+      padding: 16px 24px 20px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      align-items: flex-end;
+    }
+
+    #msg {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 14px;
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      resize: none;
+      line-height: 1.5;
+      max-height: 140px;
+      overflow-y: auto;
+      outline: none;
+      transition: border-color .18s;
+      height: 46px;
+    }
+    #msg:focus { border-color: var(--accent); }
+    #msg::placeholder { color: var(--muted); }
+
+    #send-btn {
+      flex-shrink: 0;
+      width: 46px; height: 46px;
+      border: none; border-radius: var(--radius);
+      background: var(--accent);
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: background .18s, transform .1s;
+    }
+    #send-btn:hover  { background: #7ba3f7; }
+    #send-btn:active { transform: scale(.94); }
+    #send-btn:disabled { background: var(--border); cursor: not-allowed; }
+    #send-btn svg { width: 18px; height: 18px; fill: #fff; }
+
+    /* ── Responsive ───────────────────────────── */
+    @media (max-width: 500px) {
+      header, .debug-toggle, #chat, .input-bar { padding-left: 16px; padding-right: 16px; }
+    }
   </style>
 </head>
 <body>
 
-<h2>🤖 Gemini Chatbot (DEBUG)</h2>
+<div class="shell">
 
-<div id="chat"></div>
+  <!-- Header -->
+  <header>
+    <div class="logo">
+      <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v8zm4 0h-2V8h2v8z"/></svg>
+    </div>
+    <div class="header-text">
+      <h1>Gemini Chat</h1>
+      <span>Powered by Google Gemini</span>
+    </div>
+    <div class="status-dot" title="Connected"></div>
+  </header>
 
-<input id="msg" placeholder="Type message..." />
-<button onclick="sendMsg()">Send</button>
+  <!-- Debug toggle -->
+  <div class="debug-toggle">
+    <label>
+      <span class="toggle-switch">
+        <input type="checkbox" id="debug-check"/>
+        <span class="toggle-track"></span>
+      </span>
+      Show debug output
+    </label>
+  </div>
+
+  <!-- Messages -->
+  <div id="chat">
+    <div class="empty-state" id="empty-state">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/></svg>
+      <p>Send a message to get started</p>
+    </div>
+  </div>
+
+  <!-- Input -->
+  <div class="input-bar">
+    <textarea id="msg" placeholder="Message Gemini…" rows="1"></textarea>
+    <button id="send-btn" onclick="sendMsg()" title="Send">
+      <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+    </button>
+  </div>
+
+</div>
 
 <script>
 const API_URL = "https://cloud-run-148568431200.europe-west4.run.app";
 
-function log(msg, type = "debug") {
-  const chat = document.getElementById("chat");
-  chat.innerHTML += `<p class="${type}">${msg}</p>`;
-  chat.scrollTop = chat.scrollHeight;
+const chatEl    = document.getElementById("chat");
+const msgEl     = document.getElementById("msg");
+const sendBtn   = document.getElementById("send-btn");
+const debugChk  = document.getElementById("debug-check");
+const emptyState= document.getElementById("empty-state");
+
+let isWaiting = false;
+
+/* ── Auto-resize textarea ───────────────── */
+msgEl.addEventListener("input", () => {
+  msgEl.style.height = "46px";
+  msgEl.style.height = Math.min(msgEl.scrollHeight, 140) + "px";
+});
+
+/* ── Enter to send (Shift+Enter = newline) */
+msgEl.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    if (!isWaiting) sendMsg();
+  }
+});
+
+/* ── Helpers ───────────────────────────── */
+function removeEmpty() {
+  if (emptyState) emptyState.remove();
 }
 
+function addMessage(text, type) {
+  if (type === "debug" && !debugChk.checked) return;
+
+  removeEmpty();
+  const row = document.createElement("div");
+  row.className = `msg-row ${type}`;
+
+  let labelText = "";
+  if (type === "user")  labelText = "You";
+  if (type === "bot")   labelText = "Gemini";
+  if (type === "debug") labelText = "Debug";
+  if (type === "error") labelText = "Error";
+
+  if (labelText) {
+    const label = document.createElement("div");
+    label.className = "msg-label";
+    label.textContent = labelText;
+    row.appendChild(label);
+  }
+
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  bubble.textContent = text;
+  row.appendChild(bubble);
+
+  chatEl.appendChild(row);
+  chatEl.scrollTop = chatEl.scrollHeight;
+  return row;
+}
+
+function showTyping() {
+  removeEmpty();
+  const row = document.createElement("div");
+  row.className = "msg-row bot";
+  row.id = "typing-indicator";
+
+  const label = document.createElement("div");
+  label.className = "msg-label";
+  label.textContent = "Gemini";
+  row.appendChild(label);
+
+  const bubble = document.createElement("div");
+  bubble.className = "typing-bubble";
+  bubble.innerHTML = "<span></span><span></span><span></span>";
+  row.appendChild(bubble);
+
+  chatEl.appendChild(row);
+  chatEl.scrollTop = chatEl.scrollHeight;
+}
+
+function removeTyping() {
+  const el = document.getElementById("typing-indicator");
+  if (el) el.remove();
+}
+
+/* ── Send ──────────────────────────────── */
 async function sendMsg() {
-  const input = document.getElementById("msg");
-  const text = input.value;
+  const text = msgEl.value.trim();
+  if (!text || isWaiting) return;
 
-  if (!text) return;
+  isWaiting = true;
+  sendBtn.disabled = true;
+  msgEl.value = "";
+  msgEl.style.height = "46px";
 
-  input.value = "";
-
-  // 1. show user message
-  log("You: " + text, "user");
-
-  // 2. show request debug
-  log("→ Sending request to /gemini ...", "debug");
+  addMessage(text, "user");
+  addMessage("→ POST /gemini", "debug");
+  showTyping();
 
   try {
     const res = await fetch(`${API_URL}/gemini`, {
@@ -53,35 +402,37 @@ async function sendMsg() {
       body: JSON.stringify({ message: text })
     });
 
-    // 3. show HTTP status
-    log("← Status: " + res.status + " " + res.statusText, "debug");
+    addMessage(`← ${res.status} ${res.statusText}`, "debug");
 
-    // 4. raw text first (important for debugging)
     const rawText = await res.text();
-    log("← Raw response: " + rawText, "debug");
+    addMessage(`← ${rawText}`, "debug");
 
-    // 5. try parse JSON
+    removeTyping();
+
     let data;
     try {
       data = JSON.parse(rawText);
-    } catch (e) {
-      log("❌ JSON parse error", "error");
+    } catch {
+      addMessage("Could not parse server response.", "error");
       return;
     }
 
-    // 6. show final answer
     if (data.reply) {
-      log("Bot: " + data.reply, "bot");
+      addMessage(data.reply, "bot");
     } else {
-      log("❌ No reply field found", "error");
-      log(JSON.stringify(data), "debug");
+      addMessage("No reply field in response.", "error");
+      addMessage(JSON.stringify(data), "debug");
     }
 
   } catch (err) {
-    log("❌ Fetch error: " + err.message, "error");
+    removeTyping();
+    addMessage(`Network error: ${err.message}`, "error");
+  } finally {
+    isWaiting = false;
+    sendBtn.disabled = false;
+    msgEl.focus();
   }
 }
 </script>
-
 </body>
 </html>
